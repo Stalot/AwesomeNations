@@ -1,7 +1,9 @@
 import requests
 import xmltodict
 from requests.models import Response
+from requests.structures import CaseInsensitiveDict
 from .exceptions import NotFound, HTTPError, NationNotFound, RegionNotFound
+import time
 
 NATION_API_SHARDS_URL_TEMPLATE = "https://www.nationstates.net/cgi-bin/api.cgi?nation={name}&q={shards}"
 NATION_API_STANDARD_URL_TEMPLATE = "https://www.nationstates.net/cgi-bin/api.cgi?nation={name}"
@@ -12,12 +14,27 @@ REGION_API_STANDARD_URL_TEMPLATE = "https://www.nationstates.net/cgi-bin/api.cgi
 class Api():
     _headers: dict[str, str] = {}
 
+    def _handle_ratelimit(
+        self, 
+        response_headers: CaseInsensitiveDict,
+    ) -> None:
+        requests_remaining: int = int(response_headers.get('ratelimit-remaining'), 10)
+        ratelimit_wait_time: int = int(response_headers.get('ratelimit-reset'), 30)
+
+        if requests_remaining <= 5:
+            time.sleep(ratelimit_wait_time)
+
     def _fetch_data(
         self,
         target_url: str,
         headers: dict[str, str] | None = None,
-    ) -> dict[str, str | None]:
-        def parse_response(r) -> dict[str, str]:
+    ) -> dict[str, str | CaseInsensitiveDict | None]:
+        """
+        Fetches and parses data from a given NationStates API url.
+        """
+        # parses the request response to a dictionary
+        def parse_response(r: Response) -> dict[str, str]:
+            # postprocessor function used in xmltodict's psrsing
             def postprocessor(
                 path,
                 key: str,
@@ -29,7 +46,14 @@ class Api():
                     return formatted_key, formatted_value
                 except (ValueError, TypeError):
                     return key, value
-            return xmltodict.parse(r.text, postprocessor=postprocessor, attr_prefix="", cdata_key="text", dict_constructor=dict)
+
+            return xmltodict.parse(
+                r.text,
+                postprocessor=postprocessor,
+                attr_prefix="",
+                cdata_key="text",
+                dict_constructor=dict
+            )
 
         request_headers: dict[str, str] = self._headers
         if headers:
@@ -40,13 +64,15 @@ class Api():
             headers=request_headers,
         )
 
+        resp_headers: CaseInsensitiveDict = response.headers
         resp_status_code: str = str(response.status_code)
-
         resp_content: dict[str, str] | None = parse_response(response) if resp_status_code == "200" else None
+
+        self._handle_ratelimit(resp_headers)
 
         return dict(
             content=resp_content,
-            headers=response.headers,
+            headers=resp_headers,
             status=resp_status_code,
         )
 
