@@ -18,8 +18,8 @@ class Api():
         self, 
         response_headers: CaseInsensitiveDict,
     ) -> None:
-        requests_remaining: int = int(response_headers.get('ratelimit-remaining'), 10)
-        ratelimit_wait_time: int = int(response_headers.get('ratelimit-reset'), 30)
+        requests_remaining: int = int(response_headers.get('ratelimit-remaining', 10))
+        ratelimit_wait_time: int = int(response_headers.get('ratelimit-reset', 30))
 
         if requests_remaining <= 5:
             time.sleep(ratelimit_wait_time)
