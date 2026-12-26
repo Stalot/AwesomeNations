@@ -1,8 +1,9 @@
 __pycache__/
-awesomeNations.egg-info/
+AwesomeNations.egg-info/
 build/
 dist/
 .venv/
 .vscode/
 junk/
 .env
+testing/
